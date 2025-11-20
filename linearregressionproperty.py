@@ -19,24 +19,30 @@ from sklearn.impute import SimpleImputer
 from sklearn.svm import SVR
 import joblib
 
+#Leemos el dataset y verificamos sus datos
 df = pd.read_csv('dataset/train.csv')
 df.info()
 df.head()
 
+#Instanciamos un scaler para manejar el escalado, también imprimimos datos nulos, serán manejados más adelante
 print(df.isnull().sum())
 scaler = StandardScaler()
 
 df.head()
 
+#Imprimimos los duplicados
 duplicados = df[df.duplicated()]
 print(duplicados)
 
+#Imprimimos el estado actual del dataset
 print("Dataset shape:", df.shape)
 print("\nDataset info:")
 df.info()
 
+#A través de describe podemos obtener algunas métricas interesantes de los datos
 df.describe()
 
+#Obtenemos los outliers, a través de la obtención de números mayores al 95% de datos o menores al 5%
 Q1 = df.quantile(0.05, numeric_only=True)
 Q3 = df.quantile(0.95, numeric_only=True)
 IQR = Q3 - Q1
@@ -44,7 +50,7 @@ IQR = Q3 - Q1
 numerical_cols = df.select_dtypes(include=np.number).columns
 outlier_mask = ((df[numerical_cols] < (Q1 - 1.5 * IQR)) | (df[numerical_cols] > (Q3 + 1.5 * IQR)))
 
-# Filtrar solo las columnas numéricas que tienen outliers
+#Filtrar solo las columnas numéricas que tienen outliers
 outliers_df = df[numerical_cols][outlier_mask]
 
 print("Outliers (valores atípicos) en el dataset por columna numérica:\n")
@@ -55,6 +61,7 @@ for col in outliers_df.columns:
         print(col_outliers)
         print("\n")
 
+#Obtenemos las medidas de tendencia central
 media = df.mean(numeric_only=True)
 
 mediana = df.median(numeric_only=True)
@@ -65,6 +72,7 @@ print("Media:\n", media, "\n")
 print("Mediana:\n", mediana, "\n")
 print("Moda:\n", moda, "\n")
 
+#Obtenemos las medidas de desviación media
 desviacion = df.std(numeric_only=True)
 
 varianza = df.var(numeric_only=True)
@@ -80,27 +88,31 @@ print("Coeficiente de variación (%):\n", cv, "\n")
 
 from sklearn.model_selection import KFold, cross_val_score
 
+#Definimos y almacenamos las características numéricas
 numerical_features = df.select_dtypes(include=np.number).columns.tolist()
-# Excluir ID y la variable dependiente
+#Excluir ID y la variable dependiente
 features = [col for col in numerical_features if col != 'Id' and col != 'SalePrice']
 
 target = 'SalePrice'
 
-# Remplazamos posibles valores faltantes con la media
+#Remplazamos posibles valores faltantes con la mediana
 for col in features:
     if df[col].isnull().any():
         median_val = df[col].median()
         df[col] = df[col].fillna(median_val)
 
+#Definimos las características de entrenamiento o variables independientes y la variable denpendiente
 X = df[features]
 y = df[target]
 
+#Utilizamos el scaler para escalar los datos
 scaler = StandardScaler()
 X_scaled = scaler.fit_transform(X)
 
+#Instanciamos el modelo
 crossModel = LinearRegression()
 
-# Se aplica validación cruzada de K-fold
+# Se aplica validación cruzada de K-fold, con 5 splits o folds para realizar los entrenamientos y luego obtenemos el R2 promedio, el MAE y el MSE
 kf = KFold(n_splits=5, shuffle=True, random_state=42)
 r2_scores = cross_val_score(crossModel, X_scaled, y, cv=kf, scoring='r2')
 mae_scores = cross_val_score(crossModel, X_scaled, y, cv=kf, scoring='neg_mean_absolute_error')
@@ -124,15 +136,20 @@ print(f"\nCross-Validation RMSE Scores: {rmse_scores}")
 print(f"Mean RMSE Score: {rmse_scores.mean():.2f}")
 print(f"Standard Deviation of RMSE Scores: {rmse_scores.std():.2f}")
 
-# Estas son para entrenamiento del modelo lineal tradicional
+#Estas son para entrenamiento del modelo lineal tradicional, instanciamos el modelo
 linearModel = LinearRegression()
+#Definimos el tamaño del conjunto para entrenamiento
 train_size = int(len(df) * 0.8)
+#Definimos los conjuntos de entrenamiento
 X_train, X_test = X_scaled[:train_size], X_scaled[train_size:]
 y_train, y_test = y[:train_size], y[train_size:]
 
+#Entrenamos el modelo
 linearModel.fit(X_train, y_train)
+#Realizamos las predicciones y las guardamos en una variable para la obtención de métricas
 y_pred = linearModel.predict(X_test)
 
+#Calculamos las métricas comparando las predicciones con el conjunto de pruebas
 mae = mean_absolute_error(y_test, y_pred)
 mse = mean_squared_error(y_test, y_pred)
 r2 = r2_score(y_test, y_pred)
@@ -148,12 +165,15 @@ resultado = pd.DataFrame({"Real": y_test, "Predicho": y_pred}, index=y_test.inde
 print("\nPrimeras 10 predicciones y valores reales (Single Split):")
 print(resultado.head(10))
 
+#Obtenemos los coeficientes del modelo
 print("Model Coefficients:")
 for feature, coef in zip(features, linearModel.coef_):
     print(f"{feature}: {coef}")
 
+#Obtenemos el intercepto
 print(f"\nModel Intercept: {linearModel.intercept_}")
 
+#Podemos crear una gráfica para comparar los valores de la predicción y los reales
 plt.figure(figsize=(10, 6))
 plt.scatter(y_test, y_pred, alpha=0.5)
 plt.xlabel("Actual House Price")
@@ -173,25 +193,27 @@ import numpy as np
 import pandas as pd
 import joblib
 
-# ---- 1. Datos ----
+#Definimos X como el conjunto de datos sin incluir los precios de venta, pues esta es la variable dependiente
 X = df.drop("SalePrice", axis=1)
 y = df["SalePrice"]
 
-# Identificar columnas
+#Definimos las características numéricas y categóricas
 categorical_features = X.select_dtypes(include="object").columns
 numeric_features = X.select_dtypes(include=np.number).columns
 
-# ---- 2. Preprocesador ----
+#Aqui usamos el scaler para escalar los números e imputer para remplazar valores nulos o vacíos usando la estrategia de remplazarlos por la mediana
 numeric_transformer = Pipeline(steps=[
     ("imputer", SimpleImputer(strategy="median")),
     ("scaler", StandardScaler())
 ])
 
+#Usamos el imputer para rellenar valores vacíos con none, esto permite uniformidad y mayor facilidad para aplicar onehot que transforma las variables categóricas en númericas para permitir su procesamiento
 categorical_transformer = Pipeline(steps=[
     ("imputer", SimpleImputer(strategy="constant", fill_value="None")),
     ("onehot", OneHotEncoder(handle_unknown="ignore", drop="first"))
 ])
 
+#A través de esta linea aplicamos ambos procesos de transformación a los conjuntos de datos establecidos
 preprocessor = ColumnTransformer(
     transformers=[
         ("num", numeric_transformer, numeric_features),
@@ -199,23 +221,23 @@ preprocessor = ColumnTransformer(
     ]
 )
 
-# ---- 3. Pipeline completo ----
+#Nuestro modelo sera una pipeline que realice el preprocesamiento, aquí definimos su tipo como Ridge Regression
 model = Pipeline(steps=[
     ("preprocessor", preprocessor),
     ("ridge", Ridge(alpha=10))
 ])
 
-# ---- 4. Train/Test ----
+#Como de costumbre se establecen conjuntos de pruebas y de entrenamiento, definiendo el primero como el 20% de los datos (Pruebas)
 X_train, X_test, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42
 )
 
 model.fit(X_train, y_train)
 
-# ---- 5. Predicción ----
+#Se realiza y almacena la predicción
 y_pred = model.predict(X_test)
 
-# ---- 6. Métricas ----
+#Se obtienen las métricas relevantes
 mae = mean_absolute_error(y_test, y_pred)
 mse = mean_squared_error(y_test, y_pred)
 r2 = r2_score(y_test, y_pred)
@@ -229,6 +251,7 @@ print(f"R2: {r2}")
 resultado = pd.DataFrame({"Real": y_test, "Predicho": y_pred}, index=y_test.index)
 print(resultado.head(10))
 
+#De igual forma creamos un gráfico para comprender el comportamiento de las predicciones
 plt.figure(figsize=(10, 6))
 plt.scatter(y_test, y_pred, alpha=0.5)
 plt.xlabel("Actual House Price")
@@ -238,50 +261,36 @@ plt.grid(True)
 plt.show()
 
 import json
-
+#Aquí obtenemos y exportamos la lista de características y las exportamos como JSON, esto es para la API, pues no se puede realizar predicciones sin estos datos, así que la API lo usa para verificar su existencia en una solicitud y de no existir pasarlos como 0
 feature_names = list(X_train.columns)
 json.dump(feature_names, open("features.json", "w"))
 
 import joblib
-
+#Exportamos el modelo
 joblib.dump(model, "propertyLR_model.pkl")
 print("Modelo Linear Regression (Con Ridge) exportado como Pipeline.")
 
+#Podemos obtener los coeficientes del modelo
 coefficients = pd.Series(linearModel.coef_, index=features)
 print("Coefficients:")
 print(coefficients)
 
+#Obtenemos los datos con el mayor valor absoluto para su coeficiente y los guardamos
 top_10_features = coefficients.abs().nlargest(10).index.tolist()
 print("Top 10 features with highest absolute coefficients:")
 print(top_10_features)
 
 import seaborn as sns
 
+#Creamos la tabla de correlación con estas features y el precio de venta
 correlation_data = df[top_10_features + ['SalePrice']]
 correlation_matrix = correlation_data.corr()
 
 print("Correlation Matrix of Top 10 Features and SalePrice:")
 print(correlation_matrix)
 
+#Creamos el heatmap
 plt.figure(figsize=(10, 8))
 sns.heatmap(correlation_matrix, annot=True, cmap='coolwarm', fmt=".2f", linewidths=.5)
 plt.title('Correlation Matrix of Top 10 Features and SalePrice')
 plt.show()
-
-"""## Summary:
-
-### Data Analysis Key Findings
-
-*   The top 10 features with the highest absolute coefficients from the linear model, indicating their strong influence on `SalePrice`, are: `OverallQual`, `GrLivArea`, `TotRmsAbvGrd`, `BedroomAbvGr`, `2ndFlrSF`, `TotalBsmtSF`, `BsmtFinSF1`, `YearBuilt`, `1stFlrSF`, and `MasVnrArea`.
-*   Several of these top features show strong positive correlations with `SalePrice`:
-    *   `OverallQual` has a correlation of 0.79 with `SalePrice`.
-    *   `GrLivArea` has a correlation of 0.71 with `SalePrice`.
-    *   `TotalBsmtSF` and `1stFlrSF` both exhibit a correlation of 0.61 with `SalePrice`.
-*   The heatmap successfully visualized the correlation matrix, clearly showing the linear relationships between these influential features and `SalePrice`, as well as among the features themselves.
-
-### Insights or Next Steps
-
-*   The features `OverallQual`, `GrLivArea`, `TotalBsmtSF`, and `1stFlrSF` are particularly strong positive drivers of `SalePrice` and should be carefully considered in any predictive modeling or valuation efforts.
-*   Further investigation into features like `BedroomAbvGr` (which likely had a negative coefficient, though not explicitly stated as negative correlation in the summary) could provide insights into how specific room counts impact sale price.
-
-"""

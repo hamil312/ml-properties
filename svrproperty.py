@@ -18,24 +18,49 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.impute import SimpleImputer
 from sklearn.svm import SVR
 
+#Leemos el dataset y verificamos sus datos
 df = pd.read_csv('dataset/train.csv')
 df.info()
 df.head()
 
+#Instanciamos un scaler para manejar el escalado, también imprimimos datos nulos, serán manejados más adelante
 print(df.isnull().sum())
 scaler = StandardScaler()
 
 df.head()
 
+#Imprimimos los duplicados
 duplicados = df[df.duplicated()]
 print(duplicados)
 
+#Imprimimos el estado actual del dataset
 print("Dataset shape:", df.shape)
 print("\nDataset info:")
 df.info()
 
+#A través de describe podemos obtener algunas métricas interesantes de los datos
 df.describe()
 
+#Obtenemos los outliers, a través de la obtención de números mayores al 95% de datos o menores al 5%
+Q1 = df.quantile(0.05, numeric_only=True)
+Q3 = df.quantile(0.95, numeric_only=True)
+IQR = Q3 - Q1
+
+numerical_cols = df.select_dtypes(include=np.number).columns
+outlier_mask = ((df[numerical_cols] < (Q1 - 1.5 * IQR)) | (df[numerical_cols] > (Q3 + 1.5 * IQR)))
+
+#Filtrar solo las columnas numéricas que tienen outliers
+outliers_df = df[numerical_cols][outlier_mask]
+
+print("Outliers (valores atípicos) en el dataset por columna numérica:\n")
+for col in outliers_df.columns:
+    col_outliers = outliers_df[col].dropna()
+    if not col_outliers.empty:
+        print(f"Columna '{col}':")
+        print(col_outliers)
+        print("\n")
+
+#Obtenemos las medidas de tendencia central
 media = df.mean(numeric_only=True)
 
 mediana = df.median(numeric_only=True)
@@ -46,6 +71,7 @@ print("Media:\n", media, "\n")
 print("Mediana:\n", mediana, "\n")
 print("Moda:\n", moda, "\n")
 
+#Obtenemos las medidas de desviación media
 desviacion = df.std(numeric_only=True)
 
 varianza = df.var(numeric_only=True)
@@ -59,32 +85,42 @@ print("Varianza:\n", varianza, "\n")
 print("Rango:\n", rango, "\n")
 print("Coeficiente de variación (%):\n", cv, "\n")
 
+#Definimos y almacenamos las características numéricas
 numerical_features = df.select_dtypes(include=np.number).columns.tolist()
-# Excluir ID y la variable dependiente
+#Excluir ID y la variable dependiente
 features = [col for col in numerical_features if col != 'Id' and col != 'SalePrice']
 
 target = 'SalePrice'
 
+#Remplazamos posibles valores faltantes con la mediana
 for col in features:
     if df[col].isnull().any():
         median_val = df[col].median()
         df[col] = df[col].fillna(median_val)
 
+#Definimos las características de entrenamiento o variables independientes y la variable denpendiente
 X = df[features]
 y = df[target]
 
+#Utilizamos el scaler para escalar los datos
 scaler = StandardScaler()
 X_scaled = scaler.fit_transform(X)
 
+#Definimos el tamaño del conjunto para entrenamiento
 train_size = int(len(df) * 0.8)
+#Definimos los conjuntos de entrenamiento
 X_train, X_test = X_scaled[:train_size], X_scaled[train_size:]
 y_train, y_test = y[:train_size], y[train_size:]
 
+#Instanciamos el modelo
 model = SVR()
+#Entrenamos el modelo
 model.fit(X_train, y_train)
 
+#Realizamos las predicciones y las guardamos en una variable para la obtención de métricas
 y_pred = model.predict(X_test)
 
+#Calculamos las métricas comparando las predicciones con el conjunto de pruebas
 mae = mean_absolute_error(y_test, y_pred)
 mse = mean_squared_error(y_test, y_pred)
 r2 = r2_score(y_test, y_pred)
@@ -99,6 +135,7 @@ resultado = pd.DataFrame({"Real": y_test, "Predicho": y_pred}, index=y_test.inde
 print("\nPrimeras 10 predicciones y valores reales:")
 print(resultado.head(10))
 
+#Podemos crear una gráfica para comparar los valores de la predicción y los reales
 plt.figure(figsize=(10, 6))
 plt.scatter(y_test, y_pred, alpha=0.5)
 plt.xlabel("Actual House Price")
@@ -106,11 +143,6 @@ plt.ylabel("Predicted House Price")
 plt.title("Actual vs. Predicted House Price")
 plt.grid(True)
 plt.show()
-
-"""### Ajuste de Hiperparámetros para SVR con GridSearchCV
-
-Vamos a utilizar `GridSearchCV` para encontrar la mejor combinación de los hiperparámetros `C`, `epsilon` y `kernel` para el modelo SVR. `C` controla la penalización del error, `epsilon` define el margen de tolerancia donde no se penaliza el error, y `kernel` especifica el tipo de función de kernel a usar.
-"""
 
 from sklearn.model_selection import train_test_split, GridSearchCV
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
@@ -121,31 +153,34 @@ from sklearn.svm import SVR
 import numpy as np
 import pandas as pd
 
-# --- Preprocesamiento inicial ---
+#Definimos las características numéricas y categóricas
 categorical_features = df.select_dtypes(include='object').columns.tolist()
 numerical_features = df.select_dtypes(include=np.number).columns.tolist()
 numerical_features = [c for c in numerical_features if c not in ['Id', 'SalePrice']]
 
-# Rellenar categóricas con "None"
+#Rellenamos valores categóricos vacíos con None, porque algunos pueden estar vacíos sin suponer un error, pero es necesario normalizarlos
 for col in categorical_features:
     df[col] = df[col].fillna("None")
 
+#Definimos X como el conjunto de datos sin incluir los precios de venta, pues esta es la variable dependiente
 y = df['SalePrice']
 X = df.drop(['Id', 'SalePrice'], axis=1)
 
-# Split sin leakage
+#Como de costumbre se establecen conjuntos de pruebas y de entrenamiento, definiendo el primero como el 20% de los datos (Pruebas)
 X_train_raw, X_test_raw, y_train, y_test = train_test_split(
     X, y, test_size=0.2, random_state=42
 )
 
-# Pipelines para columnas
+#Aqui usamos el scaler para escalar los números e imputer para remplazar valores nulos o vacíos usando la estrategia de remplazarlos por la mediana
 numerical_transformer = Pipeline(steps=[
     ('imputer', SimpleImputer(strategy='median')),
     ('scaler', StandardScaler())
 ])
 
+#Onehot es un proceso que transforma las variables categóricas en númericas para permitir su procesamiento
 categorical_transformer = OneHotEncoder(handle_unknown='ignore')
 
+#A través de esta linea aplicamos ambos procesos de transformación a los conjuntos de datos establecidos
 preprocessor = ColumnTransformer(
     transformers=[
         ('num', numerical_transformer, numerical_features),
@@ -153,19 +188,20 @@ preprocessor = ColumnTransformer(
     ]
 )
 
-# Modelo completo con pipeline
+#Nuestro modelo sera una pipeline que realice el preprocesamiento, aquí definimos su tipo como SVR
 model_pipeline = Pipeline(steps=[
     ('preprocessor', preprocessor),
     ('svr', SVR())
 ])
 
-# GridSearch
+#Definimos un conjunto de hiper parametros junto con datos pre establecidos que pueden tomar
 param_grid = {
     'svr__C': [1, 10, 100, 1_000, 10_000, 50_000],
     'svr__epsilon': [0.01, 0.1, 0.2, 0.5],
     'svr__kernel': ['rbf', 'linear']
 }
 
+#Grid Search se encarga de realizar distintos entrenamientos y pruebas, similar a la validación cruzada, solo que aquí se cambian los hiper parámetros y se compara el rendimiento con los valores dados en el conjunto anterior
 grid_search = GridSearchCV(
     model_pipeline,
     param_grid,
@@ -175,13 +211,15 @@ grid_search = GridSearchCV(
     verbose=1
 )
 
+#El anterior solo es la instancia el proceso se realizar a través del entrenamiento
 grid_search.fit(X_train_raw, y_train)
 
-# Resultados
+#Se almacena el mejor modelo en una variable
 best_model = grid_search.best_estimator_
+#Se realizan predicciones
 y_pred = best_model.predict(X_test_raw)
 
-# Evaluar el mejor modelo
+#Se evalua el mejor modelo a través de sus predicciones
 mae_tuned = mean_absolute_error(y_test, y_pred)
 mse_tuned = mean_squared_error(y_test, y_pred)
 r2_tuned = r2_score(y_test, y_pred)
@@ -197,6 +235,7 @@ resultado_tuned = pd.DataFrame({"Real": y_test, "Predicho": y_pred}, index=y_tes
 print("\nPrimeras 10 predicciones y valores reales con el modelo ajustado (incluyendo One-Hot Encoding):")
 print(resultado_tuned.head(10))
 
+#De igual forma creamos un gráfico para comprender el comportamiento de las predicciones
 plt.figure(figsize=(10, 6))
 plt.scatter(y_test, y_pred, alpha=0.5)
 plt.xlabel("Actual House Price")
@@ -206,35 +245,40 @@ plt.grid(True)
 plt.show()
 
 all_svr_features = X.columns.tolist()
-
+#Aquí obtenemos y exportamos la lista de características y las exportamos como JSON, esto es para la API, pues no se puede realizar predicciones sin estos datos, así que la API lo usa para verificar su existencia en una solicitud y de no existir pasarlos como 0
 import json
 json.dump(all_svr_features, open("svr_features.json", "w"))
 
 import joblib
 
-# Exporta el modelo completo con preprocesamiento
+#Exportamos el modelo
 joblib.dump(best_model, 'propertySVR_model.pkl')
 
 print("Modelo SVR exportado correctamente.")
 
+#Podemos obtener el valor del hiper parametro kernel que usa el mejor modelo
 print(f"The SVR kernel used by the best model is: {best_model.named_steps['svr'].kernel}")
 
 import matplotlib.pyplot as plt
 import seaborn as sns
 
+#Seleccionamos las variables numéricas
 numerical_cols = df.select_dtypes(include=np.number).columns.tolist()
 numerical_cols.remove('Id')
 
+#Guardamos las columnas y su correlación con el precio de venta, y las ordenamos de forma descendente
 correlation_with_saleprice = df[numerical_cols].corr()['SalePrice'].sort_values(ascending=False)
 
-top_10_correlated_features = correlation_with_saleprice.head(11).index.tolist() # include SalePrice itself
+#Obtenemos las 10 más relevantes
+top_10_correlated_features = correlation_with_saleprice.head(11).index.tolist()
 if 'SalePrice' in top_10_correlated_features:
     top_10_correlated_features.remove('SalePrice')
-    top_10_correlated_features = top_10_correlated_features[:10] # Ensure exactly 10 features
+    top_10_correlated_features = top_10_correlated_features[:10]
 
 print("Top 10 numerical features most correlated with SalePrice (excluding 'Id'):")
 print(correlation_with_saleprice.loc[top_10_correlated_features])
 
+#Creamos el heatmap
 plt.figure(figsize=(12, 10))
 selected_cols = top_10_correlated_features + ['SalePrice']
 corr_matrix = df[selected_cols].corr()
