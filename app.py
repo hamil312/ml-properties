@@ -10,9 +10,9 @@ st.title("🏡 Predicción de Precios de Propiedades (Ames Housing)")
 # ENDPOINTS DISPONIBLES
 # ======================
 model_endpoints = {
-    "Modelo SVR": "http://127.0.0.1:5000/predict/svr",
-    "Modelo Ridge": "http://127.0.0.1:5000/predict/ridge",
-    "Mejor Modelo (SVR + Ridge)": "http://127.0.0.1:5000/predict/best"
+    "Modelo SVR": "https://ml-properties.onrender.com/predict/svr",
+    "Modelo Ridge": "https://ml-properties.onrender.com/predict/ridge",
+    "Mejor Modelo (SVR + Ridge)": "https://ml-properties.onrender.com/predict/best"
 }
 
 # ======================
